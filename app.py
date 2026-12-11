@@ -4,6 +4,7 @@ import ast
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
@@ -77,7 +78,7 @@ def load_outputs() -> tuple[
     return listings, monthly, reviews, suburbs, bitmaps.merge(
         listings[["listing_id", "airbnb_neighbourhood", "room_type", "accommodates", "bedrooms",
                  "price_zar", "minimum_nights", "review_scores_rating", "suburb_context",
-                 "amenities", "_search_row"]],
+                 "amenities", "airbnb_listing_url", "_search_row"]],
         on="listing_id",
         how="inner",
         validate="one_to_one",
@@ -131,7 +132,10 @@ def build_text_index() -> tuple[TfidfVectorizer, Any]:
     listings, _, _, _, _, _ = load_outputs()
     documents = [
         f"{amenity_text(amenities)} {suburb_context_text(context)}"
-        for amenities, context in zip(        listings["amenities"], listings["suburb_context"])
+        for amenities, context in zip(
+            listings["amenities"],
+            listings["suburb_context"],
+        )
     ]
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), min_df=2, max_features=40000)
     return vectorizer, vectorizer.fit_transform(documents)
@@ -339,16 +343,33 @@ def is_available_for_trip(row: pd.Series, checkin: date, checkout: date) -> bool
     return len(nights) == end_offset - start_offset and nights.count("1") == len(nights)
 
 
+def validated_airbnb_listing_url(listing_id: Any, value: Any) -> str | None:
+    if not isinstance(listing_id, str) or not listing_id.isdigit() or not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "www.airbnb.com"
+        or parsed.path != f"/rooms/{listing_id}"
+        or parsed.query
+        or parsed.fragment
+    ):
+        return None
+    return value
+
+
 def render_stay_finder(
     listings: pd.DataFrame,
     bitmaps: pd.DataFrame,
     suburbs: pd.DataFrame,
 ) -> None:
-    st.title("Find a stay")
-    st.caption("Filter by trip dates and practical needs; results are ranked using available amenities and public area context.")
+    st.title("Browse Cape Town listings")
+    st.caption(
+        "Filter by trip dates and practical needs, browse matching listings, then open the original Airbnb page."
+    )
     st.warning(
-        "Prototype recommendations use the snapshot’s listed price and calendar only. They are not booking guarantees; "
-        "descriptions and review text are not yet part of the text matching."
+        "This app does not take bookings or payments. Confirm current details and complete any booking on Airbnb; "
+        "the snapshot’s prices and availability are not booking guarantees."
     )
 
     first_date = min(bitmaps["calendar_start_date"])
@@ -426,14 +447,29 @@ def render_stay_finder(
         ["rank_score", "review_scores_rating", "price_zar"],
         ascending=[False, False, True],
         na_position="last",
-    ).head(10)
-
-    st.success(f"{len(candidates)} recommendations match your dates and filters.")
-    st.caption(
-        f"Showing up to 10 from {len(available_mask):,} candidates checked. "
-        "Listing IDs are used only for internal joins and are not displayed."
     )
-    for rank, (_, row) in enumerate(candidates.iterrows(), start=1):
+
+    total_matches = len(candidates)
+    page_controls = st.columns(2)
+    page_size = page_controls[0].selectbox("Listings per page", [10, 20, 50])
+    page_count = (total_matches + page_size - 1) // page_size
+    page_number = page_controls[1].number_input(
+        "Page",
+        min_value=1,
+        max_value=page_count,
+        value=1,
+        step=1,
+    )
+    first_result = (page_number - 1) * page_size
+    last_result = min(first_result + page_size, total_matches)
+    visible_candidates = candidates.iloc[first_result:last_result]
+
+    st.success(f"{total_matches:,} listings match your dates and filters.")
+    st.caption(
+        f"Showing listings {first_result + 1:,}–{last_result:,} of {total_matches:,}. "
+        "Listing IDs are kept out of the display; use each Airbnb link to check current details and book."
+    )
+    for rank, (_, row) in enumerate(visible_candidates.iterrows(), start=first_result + 1):
         with st.container(border=True):
             name, price, rating = st.columns([2, 1, 1])
             name.markdown(f"### Stay option {rank}")
@@ -447,6 +483,11 @@ def render_stay_finder(
             )
             minimum_stay = int(row["minimum_nights"]) if pd.notna(row["minimum_nights"]) else 1
             st.write(f"Capacity: up to {int(row['accommodates'])} guests · Minimum stay: {minimum_stay} night(s)")
+            listing_url = validated_airbnb_listing_url(row["listing_id"], row["airbnb_listing_url"])
+            if listing_url:
+                st.link_button("View listing and book on Airbnb", listing_url)
+            else:
+                st.caption("An Airbnb listing link is unavailable for this result.")
             if row["matched_suburbs"]:
                 st.caption(f"Matched suburb context (not an exact listing location): {row['matched_suburbs']}")
             context_records = _records(row["suburb_context"])
@@ -525,7 +566,7 @@ def render_data_quality(
 
 def main() -> None:
     listings, monthly, reviews, suburbs, bitmaps, boundaries = load_outputs()
-    pages = ["Overview", "Availability", "Review activity", "Find a stay", "Data notes"]
+    pages = ["Overview", "Availability", "Review activity", "Browse listings", "Data notes"]
     page = st.sidebar.radio("Explore", pages)
     st.sidebar.divider()
     st.sidebar.caption(
@@ -533,7 +574,7 @@ def main() -> None:
         "Prepared data is read from data/silver; full Spark processing is not run by the dashboard."
     )
 
-    if page == "Find a stay":
+    if page == "Browse listings":
         render_stay_finder(listings, bitmaps, suburbs)
     else:
         neighbourhoods = ["All neighbourhoods"] + sorted(listings["airbnb_neighbourhood"].dropna().unique().tolist())
