@@ -255,12 +255,6 @@ def render_overview(
     else:
         st.info("Select “All neighbourhoods” in the sidebar to see the city-level boundary map.")
 
-    st.info(
-        "This is a 23 September 2026 snapshot, not live inventory. Prices are listed asking prices in ZAR, "
-        "not realized revenue. Calendar dates marked unavailable may be booked or host-blocked; "
-        "they are not confirmed occupancy."
-    )
-
 
 def render_availability(
     listings: pd.DataFrame,
@@ -276,7 +270,7 @@ def render_availability(
         filtered = filtered[filtered["room_type"] == room_type]
     joined = monthly.merge(filtered[["listing_id"]], on="listing_id", how="inner", validate="many_to_one")
     if joined.empty:
-        st.warning("No calendar rows match the selected filters.")
+        st.caption("No calendar rows match the selected filters.")
         return
     trend = (
         joined.groupby("month", as_index=False)
@@ -289,9 +283,6 @@ def render_availability(
     st.caption(
         f"Based on {joined['listing_id'].nunique():,} filtered listings and "
         f"{joined['valid_days'].sum():,} valid listing-days. The first and last months are partial."
-    )
-    st.warning(
-        "Unavailable is not the same as booked: hosts may block dates. This chart must not be interpreted as occupancy."
     )
 
 
@@ -314,7 +305,7 @@ def render_reviews(
         validate="many_to_one",
     )
     if selected.empty:
-        st.warning("No review events match the selected filters.")
+        st.caption("No review events match the selected filters.")
         return
     trend = (
         selected.groupby("month", as_index=False)
@@ -327,7 +318,6 @@ def render_reviews(
         f"{selected['review_event_count'].sum():,} review events across "
         f"{context['listing_id'].nunique():,} filtered listings."
     )
-    st.info("Review counts are not booking counts and do not reveal guest sentiment.")
 
 
 def is_available_for_trip(row: pd.Series, checkin: date, checkout: date) -> bool:
@@ -366,10 +356,6 @@ def render_stay_finder(
     st.title("Browse Cape Town listings")
     st.caption(
         "Filter by trip dates and practical needs, browse matching listings, then open the original Airbnb page."
-    )
-    st.warning(
-        "This app does not take bookings or payments. Confirm current details and complete any booking on Airbnb; "
-        "the snapshot’s prices and availability are not booking guarantees."
     )
 
     first_date = min(bitmaps["calendar_start_date"])
@@ -503,7 +489,6 @@ def render_stay_finder(
                             st.write(lead)
                         if isinstance(url, str) and url.startswith("https://en.wikipedia.org/wiki/"):
                             st.markdown(f"[Read the Wikipedia article]({url})")
-            st.caption("Prices are snapshot asking prices, not a confirmed total or booking quote.")
     st.caption("Wikipedia suburb descriptions are reused under CC BY-SA; source article links are provided above.")
 
 
