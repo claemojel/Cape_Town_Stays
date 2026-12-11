@@ -36,4 +36,4 @@ The dashboard uses prepared Parquet outputs; it does not rerun Spark processing 
 - The stay finder is a prototype. Its text matching uses amenities and public suburb context; listing descriptions and review text are not yet included.
 - Wikipedia article text is licensed under CC BY-SA; source article links appear with the suburb context in recommendations.
 
-See [`data/README.md`](data/README.md) for dataset descriptions, counts, source details, and collection notes.
+
