@@ -46,7 +46,7 @@ def load_outputs() -> tuple[
     required = {
         "listings": SILVER_DIR / "airbnb_listings_with_suburb_context.parquet",
         "monthly": SILVER_DIR / "calendar_monthly_availability.parquet",
-        "reviews": SILVER_DIR / "airbnb_review_events.parquet",
+        "reviews": SILVER_DIR / "airbnb_listing_monthly_review_counts.parquet",
         "suburbs": SILVER_DIR / "wikipedia_suburb_neighbourhoods.parquet",
         "bitmaps": SILVER_DIR / "airbnb_listing_availability_bitmap.parquet",
     }
@@ -71,7 +71,7 @@ def load_outputs() -> tuple[
     for column in ("accommodates", "bedrooms", "minimum_nights", "review_scores_rating"):
         listings[column] = pd.to_numeric(listings[column], errors="coerce")
     monthly["month"] = monthly["month"].astype(str)
-    reviews["review_date"] = pd.to_datetime(reviews["review_date"], errors="coerce")
+    reviews["month"] = reviews["month"].astype(str)
     bitmaps["calendar_start_date"] = pd.to_datetime(bitmaps["calendar_start_date"], errors="coerce").dt.date
     bitmaps["calendar_end_date"] = pd.to_datetime(bitmaps["calendar_end_date"], errors="coerce").dt.date
     return listings, monthly, reviews, suburbs, bitmaps.merge(
@@ -153,7 +153,7 @@ def chart_line(data: pd.DataFrame, x: str, y: str, title: str, ylabel: str) -> N
     ax.grid(axis="y", alpha=0.2)
     ax.spines[["top", "right", "left"]].set_visible(False)
     fig.tight_layout()
-    st.pyplot(fig, use_container_width=True)
+    st.pyplot(fig, width="stretch")
     plt.close(fig)
 
 
@@ -204,7 +204,7 @@ def render_overview(
             ax.spines[["top", "right", "left"]].set_visible(False)
             ax.grid(axis="x", alpha=0.2)
             fig.tight_layout()
-            st.pyplot(fig, use_container_width=True)
+            st.pyplot(fig, width="stretch")
             plt.close(fig)
 
     with right:
@@ -216,7 +216,7 @@ def render_overview(
                    startangle=90, colors=["#167d91", "#58a6a6", "#f0a66a", "#d9e2ec"])
             ax.axis("equal")
             fig.tight_layout()
-            st.pyplot(fig, use_container_width=True)
+            st.pyplot(fig, width="stretch")
             plt.close(fig)
 
     st.subheader("Neighbourhood snapshot")
@@ -245,7 +245,7 @@ def render_overview(
         ax.set_axis_off()
         ax.set_title("Listings by mapped Airbnb neighbourhood", loc="left", fontsize=13, fontweight="bold")
         fig.tight_layout()
-        st.pyplot(fig, use_container_width=True)
+        st.pyplot(fig, width="stretch")
         plt.close(fig)
         st.caption("Shaded areas show aggregated counts; no listing locations are shown.")
     else:
@@ -291,23 +291,38 @@ def render_availability(
     )
 
 
-def render_reviews(reviews: pd.DataFrame, listings: pd.DataFrame, neighbourhood: str, room_type: str) -> None:
+def render_reviews(
+    monthly_reviews: pd.DataFrame,
+    listings: pd.DataFrame,
+    neighbourhood: str,
+    room_type: str,
+) -> None:
     st.title("Review activity")
     st.caption("Monthly counts of dated review events in the collected snapshot; review text is not used.")
     context = listings[["listing_id", "airbnb_neighbourhood", "room_type"]]
     context = apply_neighbourhood_filter(context, neighbourhood)
     if room_type != "All room types":
         context = context[context["room_type"] == room_type]
-    selected = reviews.merge(context[["listing_id"]], on="listing_id", how="inner", validate="many_to_one")
-    selected = selected.dropna(subset=["review_date"])
+    selected = monthly_reviews.merge(
+        context[["listing_id"]],
+        on="listing_id",
+        how="inner",
+        validate="many_to_one",
+    )
     if selected.empty:
         st.warning("No review events match the selected filters.")
         return
-    selected["month"] = selected["review_date"].dt.to_period("M").astype(str)
-    trend = selected.groupby("month", as_index=False).size().sort_values("month")
+    trend = (
+        selected.groupby("month", as_index=False)
+        .agg(review_events=("review_event_count", "sum"))
+        .sort_values("month")
+    )
     trend["month_label"] = pd.to_datetime(trend["month"] + "-01").dt.strftime("%b %Y")
-    chart_line(trend, "month_label", "size", "Review events over time", "Dated review events")
-    st.caption(f"{len(selected):,} review events across {context['listing_id'].nunique():,} filtered listings.")
+    chart_line(trend, "month_label", "review_events", "Review events over time", "Dated review events")
+    st.caption(
+        f"{selected['review_event_count'].sum():,} review events across "
+        f"{context['listing_id'].nunique():,} filtered listings."
+    )
     st.info("Review counts are not booking counts and do not reveal guest sentiment.")
 
 
@@ -463,15 +478,21 @@ def render_data_quality(
     price_missing = int(listings["price_zar"].isna().sum())
     rating_missing = int(listings["review_scores_rating"].isna().sum())
     no_suburb = int(listings["suburb_context"].isna().sum())
+    multi_listing_proxy = int(listings["host_listing_count"].ge(5).sum())
     matched = int(suburbs["match_status"].eq("matched").sum())
     unmatched = int(suburbs["match_status"].eq("unmatched").sum())
     no_coordinates = int(suburbs["match_status"].eq("no_coordinates").sum())
 
-    metrics = st.columns(4)
+    metrics = st.columns(5)
     metrics[0].metric("Listings", f"{total:,}")
     metrics[1].metric("Missing prices", f"{price_missing:,}", f"{price_missing / total:.1%} of listings")
     metrics[2].metric("Missing ratings", f"{rating_missing:,}", f"{rating_missing / total:.1%} of listings")
     metrics[3].metric("No linked suburb context", f"{no_suburb:,}", f"{no_suburb / total:.1%} of listings")
+    metrics[4].metric(
+        "Listings from hosts with 5+ listings",
+        f"{multi_listing_proxy:,}",
+        f"{multi_listing_proxy / total:.1%} of listings",
+    )
 
     status = pd.DataFrame(
         {"Match status": ["Matched", "No polygon match", "No coordinates"], "Suburb records": [matched, unmatched, no_coordinates]}
@@ -487,12 +508,14 @@ def render_data_quality(
         - A calendar date marked unavailable can be booked **or** blocked by the host. Unavailable share is not occupancy.
         - Review data contains dates only in this analysis; counts are not bookings and cannot measure sentiment.
         - Suburb context is attached at Airbnb-neighbourhood level and may be missing or ambiguous; it is not an exact listing location.
-        - Small area groups are not presented as granular listing rows; charts aggregate across listing IDs.
+        - Host listing count is only a scale proxy: five or more listings does not prove a host is a commercial operator.
+        - Charts aggregate before display; recommendation cards omit listing IDs and exact listing coordinates.
         """
     )
     st.caption(
         f"Calendar output: {monthly['valid_days'].sum():,} valid listing-days. "
-        f"Review events: {len(reviews):,}. Reviewer identities and review text are not displayed."
+        f"Review events: {reviews['review_event_count'].sum():,}. "
+        "Reviewer identities and review text are not displayed."
     )
     st.markdown(
         "Sources: [Inside Airbnb](https://insideairbnb.com/get-the-data/) (CC BY 4.0); "
