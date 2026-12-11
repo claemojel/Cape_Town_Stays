@@ -12,3 +12,4 @@ data/bronze/inside_airbnb/*
 !data/silver/wikipedia_suburb_neighbourhoods.parquet
 data/silver/**/*.crc
 data/silver/**/_SUCCESS
+.env
