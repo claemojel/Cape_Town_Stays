@@ -53,7 +53,8 @@ def load_outputs() -> tuple[
     missing = [str(path.relative_to(PROJECT_ROOT)) for path in required.values() if not path.exists()]
     if missing:
         raise FileNotFoundError(
-            "Prepared data is missing. Run notebooks/03_data_processing.ipynb first. "
+            "Prepared data is missing. Run notebooks/03_data_processing.ipynb locally, then include "
+            "the generated dashboard data in the deployment repository (see README.md). "
             f"Missing: {', '.join(missing)}"
         )
     if not AIRBNB_BOUNDARIES.exists():

@@ -1,6 +1,6 @@
 # Data
 
-Collected files are kept out of version control; see `.gitignore` and the assignment brief for source and licence requirements.
+Collected source files and unrelated intermediate outputs are kept out of version control. The small set of prepared dashboard datasets and neighbourhood boundaries are allowlisted for deployment; see `.gitignore` and the assignment brief for source and licence requirements.
 
 ## Inside Airbnb
 

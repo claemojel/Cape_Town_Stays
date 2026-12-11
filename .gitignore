@@ -1,2 +1,14 @@
 data/bronze/*
 data/silver/*
+
+# Dashboard runtime data is small enough to ship with the app.
+!data/bronze/inside_airbnb/
+data/bronze/inside_airbnb/*
+!data/bronze/inside_airbnb/neighbourhoods.geojson
+!data/silver/airbnb_listings_with_suburb_context.parquet/
+!data/silver/airbnb_listing_monthly_review_counts.parquet/
+!data/silver/calendar_monthly_availability.parquet/
+!data/silver/airbnb_listing_availability_bitmap.parquet/
+!data/silver/wikipedia_suburb_neighbourhoods.parquet
+data/silver/**/*.crc
+data/silver/**/_SUCCESS

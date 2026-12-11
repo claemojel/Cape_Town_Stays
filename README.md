@@ -11,13 +11,14 @@ This project explores short-stay accommodation in Cape Town using an Inside Airb
    ```
 
 2. Run [`notebooks/03_data_processing.ipynb`](notebooks/03_data_processing.ipynb) from the project root using the `bda` kernel and Java 17 or newer. It reads the existing files under `data/bronze/` and writes the prepared Parquet datasets under `data/silver/`.
-3. Start the dashboard from the project root:
+3. For Streamlit Cloud, include the five dashboard Parquet datasets in `data/silver/` and `data/bronze/inside_airbnb/neighbourhoods.geojson` in the repository commit. These runtime files are allowlisted in `.gitignore`; raw source files and unrelated intermediate outputs remain excluded.
+4. Start the dashboard from the project root:
 
    ```bash
    streamlit run app.py
    ```
 
-The dashboard uses prepared Parquet outputs; it does not rerun Spark processing when opened. Data files are excluded from version control, so the local `data/` folders must be present.
+The dashboard uses prepared Parquet outputs; it does not rerun Spark processing when opened. Its required runtime data must be present locally and included in the repository for Streamlit Cloud deployments.
 
 ## Dashboard sections
 
