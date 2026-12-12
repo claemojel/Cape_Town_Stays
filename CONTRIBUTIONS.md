@@ -5,11 +5,11 @@
 | Team member | Work completed |
 |---|---|
 | Clare Atogol | Downloaded the four Inside Airbnb files, recorded the snapshot date, saved the originals in the bronze folder, and added the guest review analysis by ward. |
-| Israel Chiwenga | [Add actual contribution]|
-| Caleb Mtambalika | [Add actual contribution] |
-| Olivier ISHIMWE | [Add actual contribution] |
-| Ziyanda Mhlanga | [Add actual contribution] |
-| Jean D Amour NIYOKWIZERA | [Add actual contribution] |
+| Israel Chiwenga | |
+| Caleb Mtambalika |  |
+| Olivier ISHIMWE | |
+| Ziyanda Mhlanga |  |
+| Jean D Amour NIYOKWIZERA |  |
 
 
 Thank you for your interest in contributing to **Cape Town Stays**! Contributions that improve the data pipeline, analytical quality, documentation, accessibility, and Streamlit dashboard are welcome.
